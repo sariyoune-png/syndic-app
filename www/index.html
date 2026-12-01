@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Syndic v20 – Gestion de copropriété</title>
+<title>Syndic v21 – Gestion de copropriété</title>
 <style>
 :root{--bg:#11151b;--card:#181e26;--tx:#f3f5f7;--mu:#a7b1bf;--pr:#d4f77d;--prd:#b8dc5f;--rd:#ff7a6b;--or:#f0b13b;--bd:#35404c;--ok:#d4f77d;--pa:#f0b13b;--pe:#ff7a6b;--on:#11151b;--olive:#52643d;--fd:"Space Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--fm:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -220,7 +220,8 @@ async dues(){
   <div class="acts"><button class="btn" id="newpay">+ ${t('newpay')}</button><button class="btn sec" id="relances">Relances</button></div>`;
 },
 async exp(){
-  const [all,rt]=await Promise.all([load('exp',()=>q(sb.from('expenses').select('id,description,amount,expense_date,status,supplier,category_id,is_counted').is('deleted_at',null).order('expense_date',{ascending:false}).limit(300))),load('rt',()=>q(sb.from('v_report_totals').select('*').limit(1)))]);
+  const [all,rt,atts]=await Promise.all([load('exp',()=>q(sb.from('expenses').select('id,description,amount,expense_date,status,supplier,category_id,is_counted').is('deleted_at',null).order('expense_date',{ascending:false}).limit(300))),load('rt',()=>q(sb.from('v_report_totals').select('*').limit(1))),load('att',()=>q(sb.from('attachments').select('id,expense_id').not('expense_id','is',null).limit(2000)))]);
+  const nAtt={};atts.forEach(a=>{nAtt[a.expense_id]=(nAtt[a.expense_id]||0)+1});
   const rows=all.filter(r=>r.status!=='cancelled'&&r.is_counted!==false);
   const T0=rt[0]||{};
   const cn=Object.fromEntries(S.cats.map(c=>[c.id,c.name]));
@@ -229,7 +230,7 @@ async exp(){
   const pg=pageOf('exp',rows,4);
   return `<div class="grid2"><div class="tile kpi"><small>Total ${t('exp').toLowerCase()}</small><b>${money(T0.total_expenses)}</b></div><div class="tile kpi"><small>${t('pending')}</small><b class="warn">${money(T0.pending_expenses)}</b></div></div>
   <div class="tile fill"><div class="ttl">${t('cat')}</div><div class="cats">${cats.map(([n,v])=>`<div class="cat"><span>${esc(n)}</span><div class="pb"><i style="width:${v/mx*100}%"></i></div><b>${num(v)}</b></div>`).join('')||t('none')}</div></div>
-  <div class="tile list">${pg.items.map(r=>`<div class="li"><div class="d"><b>${esc(r.description)}</b><small>${esc(r.expense_date)}${r.status==='pending'?' · '+t('pendexp'):''}</small></div><span class="am">${num(r.amount)}</span>${r.status==='pending'?`<button class="btn sm" data-pay="${esc(r.id)}">${t('payNow')}</button>`:''}<button class="btn sm sec ib" data-att="${esc(r.id)}" aria-label="Justificatif">${ico('clip',15)}</button><button class="btn sm dg ib" data-cx="${esc(r.id)}" aria-label="Annuler">${ico('x',15)}</button></div>`).join('')||`<div class="li">${t('none')}</div>`}${pager('exp',pg)}</div>
+  <div class="tile list">${pg.items.map(r=>`<div class="li"><div class="d"><b>${esc(r.description)}</b><small>${esc(r.expense_date)}${r.status==='pending'?' · '+t('pendexp'):''} · ${nAtt[r.id]?`<span style="color:var(--ok)">📎 ${nAtt[r.id]} justificatif${nAtt[r.id]>1?'s':''}</span>`:`<span style="color:var(--or)">⚠ sans justificatif</span>`}</small></div><span class="am">${num(r.amount)}</span>${r.status==='pending'?`<button class="btn sm" data-pay="${esc(r.id)}">${t('payNow')}</button>`:''}<button class="btn sm sec ib" data-att="${esc(r.id)}" aria-label="Justificatif">${ico('clip',15)}</button><button class="btn sm dg ib" data-cx="${esc(r.id)}" aria-label="Annuler">${ico('x',15)}</button></div>`).join('')||`<div class="li">${t('none')}</div>`}${pager('exp',pg)}</div>
   <div class="acts"><button class="btn" id="newexp">+ ${t('newexp')}</button></div>`;
 },
 async treas(){
@@ -443,7 +444,7 @@ async function waSheet(){
   });
 }
 function expSheet(){
-  let rid=uuid();S.ocrFile=null;
+  let rid=uuid();S.ocrFile=null;S.expFiles=[];
   openSheet(`<h2>${t('newexp')}</h2>
   <div class="ocr"><b>Facture eau / électricité (OCR)</b>
   <div class="acts" style="margin-top:8px"><button class="btn" id="ocrcam" type="button">📷 Prendre la facture en photo</button></div>
@@ -457,13 +458,25 @@ function expSheet(){
   <div class="row"><div><label>${t('date')}</label><input id="edt" type="date" value="${today()}"></div>
   <div><label>${t('status')}</label><select id="es"><option value="paid">${t('paidexp')}</option><option value="pending">${t('pendexp')}</option></select></div></div>
   <label>${t('supplier')}</label><input id="esu" maxlength="120">
+  <label>Justificatif : bon, reçu ou facture</label>
+  <div class="acts"><button class="btn sec" id="pfcam" type="button">📷 Photo du bon</button><button class="btn sec" id="pffile" type="button">📎 Choisir un fichier</button></div>
+  <input id="pfi1" type="file" accept="image/*" capture="environment" hidden><input id="pfi2" type="file" accept="image/*,application/pdf" multiple hidden>
+  <div id="pflist"></div>
   <div class="acts" style="margin-top:12px"><button class="btn" id="expsave">${t('save')}</button></div>`,sh=>{
   const $=s=>sh.querySelector(s);
+  const showProofs=()=>{$('#pflist').innerHTML=S.expFiles.length?S.expFiles.map((f,i)=>`<div class="li"><div class="d"><b>${esc(f.name)}</b><small>${(f.size/1024).toFixed(0)} Ko</small></div><button class="btn sm dg ib" data-rm="${i}" type="button" aria-label="Retirer">${ico('x',15)}</button></div>`).join(''):'<small style="color:var(--or)">Aucun justificatif joint pour le moment.</small>';
+    $('#pflist').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{S.expFiles.splice(+b.dataset.rm,1);showProofs()})};
+  const addProofs=fl=>guarded(async()=>{for(const f of fl){S.expFiles.push(await prepProof(f))}showProofs()});
+  $('#pfcam').onclick=()=>$('#pfi1').click();$('#pffile').onclick=()=>$('#pfi2').click();
+  $('#pfi1').onchange=e=>{addProofs([...e.target.files]);e.target.value=''};$('#pfi2').onchange=e=>{addProofs([...e.target.files]);e.target.value=''};
+  showProofs();
   async function saveExpense(){
     const amount=parseFloat($('#ea').value);
+    if(S.ocrFile&&!S.expFiles.some(x=>x.__src===S.ocrFile))S.expFiles.push(await prepProof(S.ocrFile));
+    if(!S.expFiles.length&&!confirm("Aucun justificatif joint. Chaque achat doit avoir un bon ou un reçu.\n\nEnregistrer quand même ? (la dépense restera signalée « sans justificatif » jusqu'à ce que vous l'ajoutiez)"))return;
     const r=await rpc('record_expense',{p_description:$('#ed').value.trim(),p_amount:amount,p_expense_date:$('#edt').value,p_category_id:$('#ec').value||null,p_status:$('#es').value,p_supplier:$('#esu').value.trim()||null,p_request_id:rid});
-    if(S.ocrFile&&r.expense_id&&!r.duplicate){await attachFile(r.expense_id,S.ocrFile)}
-    rid=uuid();S.ocrFile=null;flash(t('saved'),true)}
+    if(r.expense_id&&!r.duplicate){for(const f of S.expFiles)await attachFile(r.expense_id,f)}
+    rid=uuid();S.ocrFile=null;S.expFiles=[];flash(t('saved'),true)}
   $('#expsave').onclick=()=>guarded(saveExpense);
   const analyse=f=>guarded(async()=>{
     if(!f)return;
@@ -482,7 +495,7 @@ function expSheet(){
       ${res.deduced?`<br><small class="warn">Le libellé « Net à payer » n'a pas été lu : montant déduit de sa position (juste avant le droit de timbre${res.timbre!=null?' '+esc(num(res.timbre)):''}).</small>`:''}<br><small>Vérifiez avec la facture. Rien n'est enregistré tant que vous ne confirmez pas.</small></div>
       <div class="acts"><button class="btn" id="ocrok" type="button">Confirmer et enregistrer</button><button class="btn sec" id="ocrno" type="button">Annuler / modifier</button></div>`;
     $('#ocrok').onclick=()=>guarded(saveExpense);
-    $('#ocrno').onclick=()=>{S.ocrFile=null;$('#ea').value='';$('#ocrf').value='';$('#ocrf2').value='';out.innerHTML=''};
+    $('#ocrno').onclick=()=>{S.ocrFile=null;S.expFiles=S.expFiles.filter(x=>x.__src!==f);showProofs();$('#ea').value='';$('#ocrf').value='';$('#ocrf2').value='';out.innerHTML=''};
   });
   $('#ocrcam').onclick=()=>$('#ocrf').click();
   $('#ocrpick').onclick=e=>{e.preventDefault();$('#ocrf2').click()};
@@ -502,10 +515,7 @@ exp(){
   $('#newexp').onclick=()=>expSheet();
   document.querySelectorAll('[data-cx]').forEach(b=>b.onclick=()=>guarded(async()=>{
     const why=prompt(t('reason'));if(!why)return;await rpc('cancel_expense',{p_expense_id:b.dataset.cx,p_reason:why});flash(t('saved'),true)}));
-  document.querySelectorAll('[data-att]').forEach(b=>b.onclick=()=>{
-    const inp=document.createElement('input');inp.type='file';inp.accept='image/*,application/pdf';
-    inp.onchange=()=>guarded(async()=>{const f=inp.files[0];if(!f)return;if(f.size>10485760)throw new Error('Fichier trop lourd (10 Mo max)');
-      await attachFile(b.dataset.att,f);flash(t('saved'),true)});inp.click()});
+  document.querySelectorAll('[data-att]').forEach(b=>b.onclick=()=>guarded(()=>proofSheet(b.dataset.att)));
   document.querySelectorAll('[data-pay]').forEach(b=>b.onclick=()=>guarded(async()=>{
     await rpc('pay_expense',{p_expense_id:b.dataset.pay,p_date:today(),p_method:'cash'});flash(t('saved'),true)}));
 },
@@ -691,6 +701,30 @@ function parseInvoice(text){
     const amount=a[a.length-1];
     if(timbre!==null&&amount>=Math.max(...a))return {type,police,amount,others:a.slice(0,-1).slice(-3),timbre,deduced:true}}
   return {type,police,amount:null,others:[]}}
+async function prepProof(f){
+  if(f.size>20971520)throw new Error('Fichier trop lourd (20 Mo max)');
+  let out=f;
+  if(/^image\//.test(f.type)&&f.type!=='image/gif'){
+    try{const bmp=await createImageBitmap(f);const k=Math.min(1,1800/Math.max(bmp.width,bmp.height));
+      const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+      const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.82));
+      if(blob&&blob.size<f.size)out=new File([blob],(f.name||'bon').replace(/\.[^.]+$/,'')+'.jpg',{type:'image/jpeg'})}catch(e){}}
+  if(out.size>10485760)throw new Error('Fichier trop lourd (10 Mo max) : prenez une photo plus légère');
+  if(out===f)out=new File([f],f.name||'justificatif',{type:f.type});
+  out.__src=f;return out}
+async function proofSheet(expenseId){
+  const ex=(await q(sb.from('expenses').select('id,description,amount,expense_date').eq('id',expenseId).limit(1)))[0];
+  const at=await q(sb.from('attachments').select('id,storage_path,file_name,mime_type,file_size,created_at').eq('expense_id',expenseId).order('created_at',{ascending:true}));
+  const urls={};for(const a of at){const {data}=await sb.storage.from('syndic-documents').createSignedUrl(a.storage_path,900);urls[a.id]=data&&data.signedUrl}
+  openSheet(`<h2>Justificatifs</h2><small style="color:var(--mu)">${esc(ex?ex.description:'')} · ${ex?money(ex.amount):''} · ${esc(ex?ex.expense_date:'')}</small>
+  <div style="margin-top:8px">${at.map(a=>{const u=urls[a.id];const img=/^image\//.test(a.mime_type||'');return `<div class="li" style="align-items:center">${img&&u?`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="" style="width:56px;height:56px;object-fit:cover;border-radius:10px"></a>`:'<span style="font-size:28px">📄</span>'}<div class="d"><b>${esc(a.file_name||'justificatif')}</b><small>${a.file_size?(a.file_size/1024).toFixed(0)+' Ko · ':''}${esc(String(a.created_at||'').slice(0,10))}</small></div>${u?`<a class="btn sm" href="${esc(u)}" target="_blank" rel="noopener" style="flex:none">Voir</a>`:''}</div>`}).join('')||'<div class="msg err">Aucun justificatif pour cette dépense.</div>'}</div>
+  <div class="acts" style="margin-top:10px"><button class="btn" id="pa_cam" type="button">📷 Photo</button><button class="btn sec" id="pa_file" type="button">📎 Fichier</button></div>
+  <input id="pa_i1" type="file" accept="image/*" capture="environment" hidden><input id="pa_i2" type="file" accept="image/*,application/pdf" multiple hidden>
+  <small style="color:var(--mu)">Les justificatifs sont conservés (ils ne peuvent pas être supprimés depuis l'application).</small>`,sh=>{
+    const add=fl=>guarded(async()=>{for(const f of fl)await attachFile(expenseId,await prepProof(f));S.cache={};S.useCache=false;render();await proofSheet(expenseId);});
+    sh.querySelector('#pa_cam').onclick=()=>sh.querySelector('#pa_i1').click();sh.querySelector('#pa_file').onclick=()=>sh.querySelector('#pa_i2').click();
+    sh.querySelector('#pa_i1').onchange=e=>add([...e.target.files]);sh.querySelector('#pa_i2').onchange=e=>add([...e.target.files])},{replace:true});
+}
 async function attachFile(expenseId,f){
   const ext=(f.name.split('.').pop()||'bin').replace(/[^a-z0-9]/gi,'').slice(0,5);
   const path=`expenses/${expenseId}/${uuid()}.${ext}`;
